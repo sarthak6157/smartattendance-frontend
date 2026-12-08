@@ -963,8 +963,6 @@ button, input, select, textarea { font-family: inherit; }
         <div class="nav-section">Reports</div>
         <a href="#" onclick="adminNav('reports')" id="anav-reports"><i class="fa-solid fa-chart-bar"></i> Attendance Reports</a>
         <a href="#" onclick="adminNav('defaulters')" id="anav-defaulters"><i class="fa-solid fa-triangle-exclamation" style="color:#e63946;"></i> Defaulter List</a>
-        <a href="#" onclick="adminNav('flags')" id="anav-flags"><i class="fa-solid fa-flag"></i> Proxy Alerts</a>
-        <a href="#" onclick="adminNav('leave')" id="anav-leave"><i class="fa-solid fa-calendar-check"></i> Leave Requests</a>
         <a href="#" onclick="adminNav('promote')" id="anav-promote"><i class="fa-solid fa-arrow-up-right-dots" style="color:#2d9e6b;"></i> Promote Students</a>
         <a href="#" onclick="adminNav('audit')" id="anav-audit"><i class="fa-solid fa-scroll"></i> Audit Log</a>
         <div class="nav-section">System</div>
@@ -1009,9 +1007,6 @@ button, input, select, textarea { font-family: inherit; }
         <a href="#" onclick="facNav('attendance')" id="fnav-attendance"><i class="fa-solid fa-clipboard-list"></i> Attendance Sheet</a>
         <a href="#" onclick="facNav('students')" id="fnav-students"><i class="fa-solid fa-user-graduate"></i> My Students</a>
         <a href="#" onclick="facNav('defaulters')" id="fnav-defaulters"><i class="fa-solid fa-triangle-exclamation"></i> Defaulters</a>
-        <a href="#" onclick="facNav('flags')" id="fnav-flags"><i class="fa-solid fa-flag"></i> Proxy Alerts</a>
-        <a href="#" onclick="facNav('leave')" id="fnav-leave"><i class="fa-solid fa-calendar-check"></i> Leave Requests</a>
-        <a href="#" onclick="facNav('myleave')" id="fnav-myleave"><i class="fa-solid fa-calendar-day"></i> My Leave</a>
         <a href="#" onclick="facNav('reports')" id="fnav-reports"><i class="fa-solid fa-file-excel"></i> Monthly Report</a>
         <div class="nav-section">Account</div>
         <a href="#" onclick="facNav('profile')" id="fnav-profile"><i class="fa-solid fa-user-circle"></i> My Profile</a>
@@ -1052,7 +1047,6 @@ button, input, select, textarea { font-family: inherit; }
         <a href="#" onclick="stuNav('timetable')" id="snav-timetable"><i class="fa-solid fa-calendar-days"></i> My Timetable</a>
         <a href="#" onclick="stuNav('scan')" id="snav-scan"><i class="fa-solid fa-qrcode"></i> Mark Attendance</a>
         <a href="#" onclick="stuNav('history')" id="snav-history"><i class="fa-solid fa-history"></i> Attendance History</a>
-        <a href="#" onclick="stuNav('leave')" id="snav-leave"><i class="fa-solid fa-calendar-check"></i> Leave</a>
         <div class="nav-section">Account</div>
         <a href="#" onclick="stuNav('profile')" id="snav-profile"><i class="fa-solid fa-user-circle"></i> My Profile</a>
       </nav>
@@ -1285,17 +1279,6 @@ button, input, select, textarea { font-family: inherit; }
   </div>
 </div>
 
-<!-- ═══ SUBSTITUTE ASSIGNMENT MODAL ═══ -->
-<div class="modal-overlay" id="substituteModal">
-  <div class="modal-box" style="max-width:640px;">
-    <h3><i class="fa-solid fa-user-group" style="color:var(--accent);"></i> Assign Substitutes</h3>
-    <div id="substituteModalBody"></div>
-    <div class="modal-footer">
-      <button class="btn btn-outline" onclick="closeModal('substituteModal')">Close</button>
-    </div>
-  </div>
-</div>
-
 <!-- ═══ EXTRA CLASS MODAL ═══ -->
 <div class="modal-overlay" id="extraClassModal">
   <div class="modal-box" style="max-width:520px;">
@@ -1501,8 +1484,8 @@ function printPage() {
 // side was scoped at all. In a school with more than one class running,
 // this made every single student's "defaulter" percentage meaningless.
 // Replaced with the new course-scoped /attendance/defaulters endpoint,
-// which computes present/total correctly within one course at a time
-// and also excludes approved leave/OD dates from the denominator.
+// which computes present/total correctly within one course at a time.
+
 async function renderDefaulters(c) {
   c.innerHTML = '<div class="loading-dots"><span></span><span></span><span></span></div>';
   const courses = await API.get('/courses').catch(()=>[]);
@@ -1625,271 +1608,6 @@ function exportAuditCSV() {
     new Date(e.created_at).toLocaleString('en-IN'), e.action, e.student_id||'', e.session_id??'', e.old_status||'', e.new_status||'', e.changed_by||''
   ]);
   exportToCSV(rows, ['Time','Action','Student','Session','Old Status','New Status','Changed By'], 'audit_log');
-}
-
-/* ==============================================================
-   PROXY-DETECTION FLAGS — NEW FEATURE. Faculty/admin review queue for
-   the server's device/GPS heuristics (see _check_proxy_signals in
-   routers/attendance.py). Never auto-blocks a student — this is purely
-   for a human to look at and mark resolved.
-============================================================== */
-async function renderFlagsPanel(c) {
-  c.innerHTML = '<div class="loading-dots"><span></span><span></span><span></span></div>';
-  try {
-    const flags = await API.get('/attendance/flags?resolved=false&limit=200');
-    window._flagsCache = flags;
-    c.innerHTML = `
-      <div class="page-header">
-        <h2><i class="fa-solid fa-flag" style="color:var(--accent2);"></i> Proxy Attendance Alerts
-          <span class="badge bg-red" style="margin-left:8px;">${flags.length} open</span>
-        </h2>
-        <div class="btn-group">
-          <button class="btn btn-outline btn-sm" onclick="loadFlags(true)"><i class="fa-solid fa-eye-slash"></i> Show Resolved</button>
-          <button class="btn btn-outline btn-sm" onclick="loadFlags(false)"><i class="fa-solid fa-eye"></i> Show Open</button>
-        </div>
-      </div>
-      <div class="alert alert-info"><i class="fa-solid fa-circle-info"></i> These are signals, not proof — a flag can have an innocent explanation (shared classroom wifi, a friend's hotspot). Use judgement before acting on one.</div>
-      <div class="card" id="flagsTableWrap"></div>`;
-    renderFlagsTable(flags);
-  } catch(e) {
-    c.innerHTML = `<div class="alert alert-warning">Error: ${escHtml(e.message)}</div>`;
-  }
-}
-async function loadFlags(resolved) {
-  try {
-    const flags = await API.get(`/attendance/flags?resolved=${resolved}&limit=200`);
-    window._flagsCache = flags;
-    renderFlagsTable(flags);
-  } catch(e) { toast(e.message,'error'); }
-}
-function renderFlagsTable(flags) {
-  const wrap = document.getElementById('flagsTableWrap');
-  if (!wrap) return;
-  wrap.innerHTML = !flags.length
-    ? '<div class="empty-state"><i class="fa-solid fa-check-circle" style="color:var(--success);"></i><p>Nothing here.</p></div>'
-    : `<div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>Time</th><th>Severity</th><th>Session</th><th>Student</th><th>Reason</th><th></th></tr></thead>
-        <tbody>${flags.map(f => `<tr>
-          <td style="font-size:.78rem;white-space:nowrap;">${new Date(f.created_at).toLocaleString('en-IN')}</td>
-          <td><span class="badge ${f.severity==='high'?'bg-red':f.severity==='warning'?'bg-orange':'bg-blue'}">${escHtml(f.severity)}</span></td>
-          <td>#${f.session_id}</td>
-          <td><code>${escHtml(f.student_id||'-')}</code></td>
-          <td style="font-size:.85rem;">${escHtml(f.reason)}</td>
-          <td>${f.resolved
-            ? '<span class="badge bg-green">resolved</span>'
-            : `<button class="btn btn-outline btn-sm" onclick="resolveFlag(${f.id})"><i class="fa-solid fa-check"></i> Mark Reviewed</button>`}</td>
-        </tr>`).join('')}</tbody>
-      </table></div>`;
-}
-async function resolveFlag(id) {
-  try {
-    await API.patch(`/attendance/flags/${id}`, { resolved: true });
-    toast('Flag marked reviewed.','success');
-    loadFlags(false);
-  } catch(e) { toast(e.message,'error'); }
-}
-
-/* ==============================================================
-   LEAVE / OD WORKFLOW — NEW FEATURE. Faculty/admin approve or reject;
-   an approved request excludes its dates from that student's attendance
-   percentage denominator (see routers/attendance.py's
-   _excused_dates_by_student and the /defaulters endpoint).
-============================================================== */
-async function renderLeavePanel(c) {
-  c.innerHTML = '<div class="loading-dots"><span></span><span></span><span></span></div>';
-  try {
-    const res = await API.get('/leave?status=pending&limit=200');
-    const list = res.requests || [];
-    c.innerHTML = `
-      <div class="page-header">
-        <h2><i class="fa-solid fa-calendar-check" style="color:var(--accent);"></i> Leave Requests
-          <span class="badge bg-orange" style="margin-left:8px;">${list.length} pending</span>
-        </h2>
-        <div class="btn-group">
-          <button class="btn btn-outline btn-sm" onclick="loadLeaveRequests('pending')">Pending</button>
-          <button class="btn btn-outline btn-sm" onclick="loadLeaveRequests('approved')">Approved</button>
-          <button class="btn btn-outline btn-sm" onclick="loadLeaveRequests('rejected')">Rejected</button>
-        </div>
-      </div>
-      <div class="card" id="leaveTableWrap"></div>`;
-    renderLeaveTable(list);
-  } catch(e) {
-    c.innerHTML = `<div class="alert alert-warning">Error: ${escHtml(e.message)}</div>`;
-  }
-}
-async function loadLeaveRequests(status) {
-  try {
-    const res = await API.get(`/leave?status=${status}&limit=200`);
-    renderLeaveTable(res.requests || []);
-  } catch(e) { toast(e.message,'error'); }
-}
-function renderLeaveTable(list) {
-  const wrap = document.getElementById('leaveTableWrap');
-  if (!wrap) return;
-  wrap.innerHTML = !list.length
-    ? '<div class="empty-state"><i class="fa-solid fa-calendar"></i><p>Nothing here.</p></div>'
-    : `<div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>Requester</th><th>From</th><th>To</th><th>Reason</th><th>Status</th><th></th></tr></thead>
-        <tbody>${list.map(r => {
-          const isFaculty = !!r.faculty_id;
-          const who = isFaculty ? r.faculty_id : r.student_id;
-          return `<tr>
-          <td><code>${escHtml(who)}</code> ${isFaculty ? '<span class="badge bg-blue" style="margin-left:4px;">faculty</span>' : ''}</td>
-          <td style="font-size:.82rem;">${new Date(r.from_date).toLocaleDateString('en-IN')}</td>
-          <td style="font-size:.82rem;">${new Date(r.to_date).toLocaleDateString('en-IN')}</td>
-          <td style="font-size:.85rem;max-width:260px;">${escHtml(r.reason)}</td>
-          <td><span class="badge ${r.status==='approved'?'bg-green':r.status==='rejected'?'bg-red':'bg-orange'}">${escHtml(r.status)}</span></td>
-          <td>${r.status==='pending' ? `
-            <button class="btn btn-success btn-sm" onclick="reviewLeave(${r.id},'approved')"><i class="fa-solid fa-check"></i></button>
-            <button class="btn btn-danger btn-sm" onclick="reviewLeave(${r.id},'rejected')"><i class="fa-solid fa-xmark"></i></button>
-          ` : (isFaculty && r.status==='approved' ? `
-            <button class="btn btn-outline btn-sm" onclick="openSubstituteModal(${r.id})"><i class="fa-solid fa-user-group"></i> Assign Substitute</button>
-          ` : (r.review_note ? `<span style="font-size:.78rem;color:var(--muted);">${escHtml(r.review_note)}</span>` : ''))}</td>
-        </tr>`;}).join('')}</tbody>
-      </table></div>`;
-}
-async function reviewLeave(id, status) {
-  const note = status === 'rejected' ? (prompt('Optional note for the student:') || '') : '';
-  try {
-    await API.patch(`/leave/${id}`, { status, review_note: note || null });
-    toast(`Request ${status}.`,'success');
-    loadLeaveRequests('pending');
-  } catch(e) { toast(e.message,'error'); }
-}
-
-// ── NEW: substitute assignment modal (admin only, approved faculty leave) ──
-async function openSubstituteModal(leaveId) {
-  try {
-    const data = await API.get(`/leave/${leaveId}/affected-classes`);
-    if (!data.classes.length) {
-      toast('No timetable slots fall within this leave\'s date range — nothing to cover.', 'info');
-      return;
-    }
-    const faculty = await API.get('/users?role=faculty&limit=500').catch(()=>({users:[]}));
-    const facOpts = (faculty.users||[])
-      .filter(f => f.inst_id !== data.faculty_id)
-      .map(f => `<option value="${escHtml(f.inst_id)}">${escHtml(f.full_name)} (${escHtml(f.inst_id)})</option>`).join('');
-
-    const rows = data.classes.map(cl => `
-      <tr data-slot="${cl.timetable_slot_id}" data-date="${cl.class_date}">
-        <td style="font-size:.82rem;">${escHtml(cl.day)} ${escHtml(cl.class_date)}</td>
-        <td style="font-size:.82rem;">${escHtml(cl.start_time)}\u2013${escHtml(cl.end_time)}</td>
-        <td style="font-size:.82rem;">${escHtml(cl.course_name)} \u00b7 ${escHtml(cl.section||'-')}</td>
-        <td>
-          ${cl.substitute_faculty_id
-            ? `<span class="badge bg-green">${escHtml(cl.substitute_faculty_id)}</span>`
-            : `<select class="form-control form-select" style="font-size:.8rem;padding:4px 8px;" data-sub-select>
-                <option value="">\u2014 pick substitute \u2014</option>${facOpts}
-              </select>`}
-        </td>
-      </tr>`).join('');
-
-    document.getElementById('substituteModalBody').innerHTML = `
-      <div class="alert alert-info" style="margin-bottom:10px;font-size:.82rem;">
-        <i class="fa-solid fa-circle-info"></i> Pick a substitute for each class below. The substitute starts it
-        themselves as an Extra Class on the day \u2014 nothing is scheduled automatically.
-      </div>
-      <div class="tbl-wrap"><table class="tbl">
-        <thead><tr><th>Date</th><th>Time</th><th>Class</th><th>Substitute</th></tr></thead>
-        <tbody id="subAssignRows">${rows}</tbody>
-      </table></div>
-      <button class="btn btn-primary" style="margin-top:12px;" onclick="saveSubstituteAssignments(${leaveId})">
-        <i class="fa-solid fa-floppy-disk"></i> Save Assignments
-      </button>`;
-    openModal('substituteModal');
-  } catch(e) { toast(e.message||'Failed to load affected classes','error'); }
-}
-async function saveSubstituteAssignments(leaveId) {
-  const rows = document.querySelectorAll('#subAssignRows tr[data-slot]');
-  let saved = 0, failed = 0;
-  for (const row of rows) {
-    const sel = row.querySelector('[data-sub-select]');
-    if (!sel || !sel.value) continue;
-    try {
-      await API.post(`/leave/${leaveId}/assign-substitute`, {
-        timetable_slot_id: parseInt(row.dataset.slot, 10),
-        class_date: row.dataset.date,
-        substitute_faculty_id: sel.value,
-      });
-      saved++;
-    } catch { failed++; }
-  }
-  closeModal('substituteModal');
-  if (saved) toast(`${saved} substitute assignment(s) saved.`, 'success');
-  if (failed) toast(`${failed} assignment(s) failed.`, 'warning');
-  loadLeaveRequests('approved');
-}
-
-// ── NEW: substitute's own "classes I'm covering" reminder list ────────────
-async function renderMySubstituteDuties(container) {
-  try {
-    const list = await API.get('/leave/substitute-assignments/mine');
-    if (!list.length) return;
-    const box = document.createElement('div');
-    box.className = 'card';
-    box.style.marginBottom = '16px';
-    box.style.borderLeft = '4px solid var(--accent)';
-    box.innerHTML = `
-      <div class="section-title"><i class="fa-solid fa-user-group" style="color:var(--accent);"></i> Classes you're covering</div>
-      ${list.map(a => `
-        <div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:.85rem;">
-          Covering for <strong>${escHtml(a.original_faculty_id)}</strong> \u2014
-          ${escHtml(a.course_id||'')} on <strong>${new Date(a.class_date).toLocaleDateString('en-IN')}</strong>.
-          Start it via <em>Go Live \u2192 Extra Class</em> when it's time.
-        </div>`).join('')}`;
-    container.prepend(box);
-  } catch { /* silent — non-critical reminder widget */ }
-}
-
-// ── Student/faculty side: submit + view own requests ──────────────────────
-async function renderStuLeave(c) {
-  c.innerHTML = '<div class="loading-dots"><span></span><span></span><span></span></div>';
-  try {
-    const res = await API.get('/leave/mine');
-    const list = res.requests || [];
-    c.innerHTML = `
-      <div class="page-header"><h2><i class="fa-solid fa-calendar-check" style="color:var(--accent);"></i> Leave</h2></div>
-      <div class="card" style="max-width:600px;margin-bottom:16px;">
-        <div class="section-title">Submit a request</div>
-        <div class="form-row">
-          <div class="form-group"><label class="form-label">From</label><input class="form-control" id="lv_from" type="date"></div>
-          <div class="form-group"><label class="form-label">To</label><input class="form-control" id="lv_to" type="date"></div>
-        </div>
-        <div class="form-group"><label class="form-label">Reason</label><textarea class="form-control" id="lv_reason" rows="3" placeholder="Reason for leave"></textarea></div>
-        <button class="btn btn-primary" onclick="submitLeaveRequest()"><i class="fa-solid fa-paper-plane"></i> Submit Request</button>
-      </div>
-      <div class="card">
-        <div class="section-title">My requests</div>
-        ${!list.length ? '<div class="empty-state"><i class="fa-solid fa-calendar"></i><p>No requests yet.</p></div>' :
-          `<div class="tbl-wrap"><table class="tbl">
-            <thead><tr><th>From</th><th>To</th><th>Reason</th><th>Status</th></tr></thead>
-            <tbody>${list.map(r => `<tr>
-              <td>${new Date(r.from_date).toLocaleDateString('en-IN')}</td>
-              <td>${new Date(r.to_date).toLocaleDateString('en-IN')}</td>
-              <td style="font-size:.85rem;">${escHtml(r.reason)}</td>
-              <td><span class="badge ${r.status==='approved'?'bg-green':r.status==='rejected'?'bg-red':'bg-orange'}">${escHtml(r.status)}</span></td>
-            </tr>`).join('')}</tbody>
-          </table></div>`}
-      </div>`;
-  } catch(e) {
-    c.innerHTML = `<div class="alert alert-warning">Error: ${escHtml(e.message)}</div>`;
-  }
-}
-async function submitLeaveRequest() {
-  const from   = document.getElementById('lv_from')?.value;
-  const to     = document.getElementById('lv_to')?.value;
-  const reason = document.getElementById('lv_reason')?.value?.trim();
-  if (!from || !to) { toast('Pick a from and to date.','error'); return; }
-  if (!reason) { toast('Please enter a reason.','error'); return; }
-  try {
-    await API.post('/leave', {
-      from_date: new Date(from).toISOString(),
-      to_date:   new Date(to).toISOString(),
-      leave_type: 'leave', reason,
-    });
-    toast('Request submitted.','success');
-    stuNav('leave');
-  } catch(e) { toast(e.message||'Failed to submit request','error'); }
 }
 
 /* ==============================================================
@@ -2334,8 +2052,6 @@ async function adminNav(section) {
     sessions:  renderAllSessions,
     reports:    renderReports,
     defaulters: renderDefaulters,
-    flags:      renderFlagsPanel,
-    leave:      renderLeavePanel,
     promote:    renderPromotePage,
     audit:      renderAuditLog,
     settings:   renderSettingsPage,
@@ -4308,9 +4024,6 @@ async function facNav(section) {
     attendance: renderFacAttendance,
     students:   renderFacStudents,
     defaulters: renderDefaulters,
-    flags:      renderFlagsPanel,
-    leave:      renderLeavePanel,
-    myleave:    renderStuLeave,
     reports:    renderReports,
     profile:    (c) => renderProfile(c, currentUser),
   };
@@ -4571,9 +4284,6 @@ async function renderFacDashboard(c) {
   window._facActive     = active;
   window._facSessByDate = sessByDate;
 
-  // NEW: "you're covering X's class today" reminder, if any substitute
-  // assignments exist for this faculty member.
-  renderMySubstituteDuties(c);
 }
 
 function facCalPrev() {
@@ -5178,7 +4888,6 @@ async function stuNav(section) {
     timetable: renderStuTimetable,
     scan:      renderStuScan,
     history:   renderStuHistory,
-    leave:     renderStuLeave,
     profile:   (c) => renderProfile(c, currentUser),
   };
   if (renders[section]) await renders[section](c);
@@ -6068,19 +5777,6 @@ function skipFace() {
   doMarkAttendance();
 }
 
-// NEW: a client-generated, localStorage-persisted random id — NOT a
-// hardware fingerprint, just enough for the server's proxy-detection
-// heuristics to notice "the same browser just marked several different
-// students in one session" (classic pass-the-phone-around pattern).
-function getDeviceId() {
-  let id = localStorage.getItem('sas_device_id');
-  if (!id) {
-    id = 'dev_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
-    try { localStorage.setItem('sas_device_id', id); } catch {}
-  }
-  return id;
-}
-
 // NEW: offline marking queue. Classroom wifi is unreliable — if the POST
 // fails because the network itself is down (not because the server
 // rejected the request), the attempt is saved and retried automatically
@@ -6142,7 +5838,6 @@ async function doMarkAttendance() {
     student_lat:      stuScanState.stuLat || null,
     student_lng:      stuScanState.stuLng || null,
     face_descriptor:  stuScanState.faceDescriptor || null,
-    device_id:        getDeviceId(),
   };
   try {
     await API.post('/attendance/qr-gps-face', payload);
