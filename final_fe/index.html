@@ -3704,8 +3704,9 @@ async function renderReports(c) {
   const [users, sessions, courses] = await Promise.all([
     API.get('/users?role=student&limit=500').catch(()=>({users:[]})),
     API.get('/sessions?limit=500').catch(()=>({sessions:[]})),
-    API.get('/courses').catch(()=>[]),
+    API.get('/attendance/report/courses').catch(()=>[]),
   ]);
+  const isAdminUser = currentUser?.role === 'admin';
   const students = users.users||[];
   const closedAll = (sessions.sessions||[]).filter(s=>s.status==='closed');
   const courseOpts = (Array.isArray(courses)?courses:[]).map(co => `<option value="${escHtml(co.id)}">${escHtml(co.name)} (${escHtml(co.code)})</option>`).join('');
@@ -3729,8 +3730,8 @@ async function renderReports(c) {
               .map((m,i)=>`<option value="${i+1}" ${i+1===now.getMonth()+1?'selected':''}>${m}</option>`).join('')}
           </select>
         </div>
-        <div class="form-group" style="flex:2;"><label class="form-label">Course (optional — leave blank for all)</label>
-          <select class="form-control form-select" id="rep_course"><option value="">All courses</option>${courseOpts}</select>
+        <div class="form-group" style="flex:2;"><label class="form-label">${isAdminUser ? 'Course (optional — leave blank for all classes)' : 'Your subject (optional — leave blank for all your classes)'}</label>
+          <select class="form-control form-select" id="rep_course"><option value="">${isAdminUser ? 'All classes' : 'All my classes'}</option>${courseOpts}</select>
         </div>
         <div class="form-group" style="max-width:170px;"><button class="btn btn-primary" style="width:100%;" onclick="downloadMonthlyReport()"><i class="fa-solid fa-download"></i> Download .xlsx</button></div>
       </div>
