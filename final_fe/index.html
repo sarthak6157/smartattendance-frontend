@@ -1488,7 +1488,7 @@ function printPage() {
 
 async function renderDefaulters(c) {
   c.innerHTML = '<div class="loading-dots"><span></span><span></span><span></span></div>';
-  const courses = await API.get('/courses').catch(()=>[]);
+  const courses = await API.get('/attendance/scoped-courses').catch(()=>[]);
   window._defCourses = Array.isArray(courses) ? courses : [];
   const courseOpts = window._defCourses.map(co => `<option value="${escHtml(co.id)}">${escHtml(co.name)} (${escHtml(co.code)})</option>`).join('');
   c.innerHTML = `
@@ -3430,13 +3430,13 @@ async function openSlotEditor(day, startTime, endTime, slotId, branch, section, 
   modal.addEventListener('click', e => { if(e.target===modal) modal.remove(); });
 
   // Auto-set type when course selected + hide teacher for free classes
-  const FREE_CODES = ['LIBRARY','TINKERER','MENTOR','CODING','FREE'];
+  const FREE_CODES = ['LIBRARY','TINKERER','CODING','FREE'];
   document.getElementById('se_course').addEventListener('change', function() {
     const opt  = this.options[this.selectedIndex];
     const type = opt.dataset.type || 'theory';
     const code = opt.text.split(' - ')[0].trim().toUpperCase();
     const isFree = FREE_CODES.includes(code) || opt.text.toLowerCase().includes('library')
-      || opt.text.toLowerCase().includes('tinkerer') || opt.text.toLowerCase().includes('mentor');
+      || opt.text.toLowerCase().includes('tinkerer');
 
     // Toggle teacher field
     const facGroup = document.getElementById('se_faculty_group');
@@ -3469,7 +3469,7 @@ async function saveSlotFromEditor(slotId, day, startTime, endTime, branch, secti
   if (!courseId) { toast('Please select a subject', 'warning'); return; }
 
   // Check if free class — teacher not required
-  const FREE_CODES = ['LIBRARY','TINKERER','MENTOR','CODING','FREE'];
+  const FREE_CODES = ['LIBRARY','TINKERER','CODING','FREE'];
   const selOpt = document.getElementById('se_course').options[document.getElementById('se_course').selectedIndex];
   const selCode = selOpt ? selOpt.text.split(' - ')[0].trim().toUpperCase() : '';
   const isFree  = FREE_CODES.includes(selCode);
@@ -3704,7 +3704,7 @@ async function renderReports(c) {
   const [users, sessions, courses] = await Promise.all([
     API.get('/users?role=student&limit=500').catch(()=>({users:[]})),
     API.get('/sessions?limit=500').catch(()=>({sessions:[]})),
-    API.get('/attendance/report/courses').catch(()=>[]),
+    API.get('/attendance/scoped-courses').catch(()=>[]),
   ]);
   const isAdminUser = currentUser?.role === 'admin';
   const students = users.users||[];
@@ -4031,23 +4031,6 @@ async function facNav(section) {
   if (renders[section]) await renders[section](c);
 }
 
-async function claimMentorSlot() {
-  if (!confirm('Set up a 9:10-9:25 "Mentor Interaction" period every weekday for the section(s) you teach? This assigns it to you.')) return;
-  try {
-    const res = await API.post('/timetable/claim-mentor-slot', {});
-    const claimed = res.claimed_sections || [];
-    const skipped = res.skipped_sections || [];
-    let msg = claimed.length
-      ? `Mentor Interaction set up for: ${claimed.join(', ')}`
-      : 'Nothing new to set up.';
-    if (skipped.length) msg += ` (already claimed by another faculty for: ${skipped.join(', ')})`;
-    toast(msg, claimed.length ? 'success' : 'warning');
-    await facNav('dashboard');
-  } catch (e) {
-    toast(e.message || 'Failed to set up Mentor Interaction', 'error');
-  }
-}
-
 async function renderFacDashboard(c) {
   const [slots, sessData, sett] = await Promise.all([
     API.get('/timetable').catch(()=>[]),
@@ -4175,14 +4158,6 @@ async function renderFacDashboard(c) {
       <i class="fa-solid fa-circle-plus" style="font-size:1.1rem;"></i>
       Add Extra / One-Time Class
       <span style="font-size:.78rem;font-weight:400;color:#5a9e70;margin-left:4px;">Goes live immediately with QR</span>
-    </button>
-  </div>
-
-  <!-- Set Mentor Interaction Quick Button -->
-  <div style="margin-bottom:16px;">
-    <button onclick="claimMentorSlot()" style="width:100%;background:var(--card);border:1.5px solid var(--border);color:var(--text);border-radius:12px;padding:12px 18px;font-size:.88rem;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;font-family:inherit;">
-      <i class="fa-solid fa-user-group" style="color:var(--accent);"></i>
-      Set Mentor Interaction (9:10-9:25) for my section
     </button>
   </div>
 
